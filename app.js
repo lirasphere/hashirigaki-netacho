@@ -106,7 +106,8 @@ async function sync(isManual = false) {
     store.setMeta('lastSync', syncState.last);
     if (isManual) toast('同期しました');
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) syncState.problem = 'login';
+    if (e instanceof ApiError && e.status === 401 && !e.summary.includes('scope')) syncState.problem = 'login';
+    else if (e instanceof ApiError && e.summary.includes('scope')) syncState.problem = 'Dropboxの許可が足りません。Permissionsで許可を足してから、つなぎ直してください';
     else if (e instanceof TypeError || !navigator.onLine) syncState.problem = 'offline';
     else syncState.problem = e.message || 'error';
     if (isManual) toast(syncState.problem === 'offline' ? '圏外のようです。つながったら同期します' : syncState.problem === 'login' ? 'Dropboxにもう一度つないでください' : '同期できませんでした');
@@ -452,7 +453,9 @@ function inline(text) {
 // ---------- 下から出る窓 ----------
 
 function sheet(title, ...content) {
-  const dialog = h('dialog', { 'aria-label': title });
+  // 文字を入れる窓は、キーボードに隠れないように画面の上に出す
+  const hasInput = content.flat(Infinity).some((el) => el instanceof HTMLInputElement);
+  const dialog = h('dialog', { 'aria-label': title, class: hasInput ? 'top' : undefined });
   const close = () => {
     if (dialog.classList.contains('closing')) return;
     dialog.classList.add('closing');
@@ -675,9 +678,8 @@ async function openConnect() {
     }
   });
   const d = sheet('Dropboxとつなぐ',
-    h('p', {}, '最初に一度だけの作業です。'),
     h('p', { class: 'step' }, '1. App keyを貼り付ける'), key,
-    h('p', { class: 'step' }, '2. Dropboxで「許可」を押して、出てきたコードをコピーする'), h('div', { class: 'actions' }, link),
+    h('p', { class: 'step' }, '2. 許可して、出たコードをコピーする'), h('div', { class: 'actions' }, link),
     h('p', { class: 'step' }, '3. コードをここに貼り付ける'), code,
     h('div', { class: 'actions' }, connect));
 }
@@ -701,18 +703,29 @@ function openSettings() {
 
 // ---------- 起動と、画面の出入り ----------
 
+// キーボードが出たときに見えている範囲を測る。innerHeightはiPhoneだと途中で変わるので、
+// 画面いっぱいに置いた見えない板の高さと比べる
 const viewport = window.visualViewport;
+const probe = h('div', { id: 'probe', 'aria-hidden': 'true' });
+document.body.append(probe);
 function fit() {
-  const isKeyboard = viewport && innerHeight - viewport.height > 120;
-  document.documentElement.classList.toggle('keyboard', Boolean(isKeyboard));
-  if (viewport) {
-    document.documentElement.style.setProperty('--vh', viewport.height + 'px');
-    document.documentElement.style.setProperty('--kb', (isKeyboard ? innerHeight - viewport.height : 0) + 'px');
-  }
-  if (window.scrollY) window.scrollTo(0, 0);
+  if (!viewport || viewport.scale > 1.01) return;
+  const full = probe.offsetHeight, top = Math.max(0, viewport.offsetTop);
+  const root = document.documentElement;
+  root.classList.toggle('keyboard', full - viewport.height > 120);
+  root.style.setProperty('--vh', viewport.height + 'px');
+  root.style.setProperty('--vt', top + 'px');
+  root.style.setProperty('--kb', Math.max(0, full - top - viewport.height) + 'px');
 }
+// iPhoneは知らせが遅れたり届かなかったりするので、少しの間くり返し測る
+const fitAgain = () => { for (const wait of [0, 60, 160, 320, 520, 800]) setTimeout(fit, wait); };
 viewport?.addEventListener('resize', fit);
 viewport?.addEventListener('scroll', fit);
+document.addEventListener('focusin', fitAgain);
+document.addEventListener('focusout', () => {
+  fitAgain();
+  setTimeout(() => { if (!document.activeElement?.matches('input, textarea')) window.scrollTo(0, 0); }, 120);
+});
 fit();
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); sync(); } else sync(); });
@@ -725,4 +738,15 @@ setInterval(() => { if (!document.hidden && !lib.running) sync(); }, 30000);
 drawList();
 if (auth.refreshToken) sync();
 else if (await store.getMeta('pendingLogin')) openConnect();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // 新しい版が届いたら、作業中でなければその場で切り替える
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    if (!ed && !document.querySelector('dialog')) location.reload();
+    else toast('新しい版が届きました。次に開いたときに切り替わります');
+  });
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
