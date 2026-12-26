@@ -227,6 +227,8 @@ export class Dropbox {
 // rec = { id, folder, file, text, date, deleted,   … 手元の今の姿
 //         path, rev, hash, base }                  … 最後に同期したときのDropbox側の姿
 
+const FORMAT = 2;
+
 export class Library {
   constructor(store, api, onChange = () => {}) {
     this.store = store;          // { loadAll, put, remove, getMeta, setMeta }
@@ -244,11 +246,11 @@ export class Library {
     const meta = (await this.store.getMeta('library')) || {};
     this.folders = meta.folders || [];
     this.newFolders = meta.newFolders || [];
-    this.cursor = meta.cursor || null;
+    this.cursor = meta.format === FORMAT ? meta.cursor || null : null;   // 読む種類が増えたら、最初から見直す
   }
 
   saveMeta() {
-    return this.store.setMeta('library', { folders: this.folders, newFolders: this.newFolders, cursor: this.cursor });
+    return this.store.setMeta('library', { folders: this.folders, newFolders: this.newFolders, cursor: this.cursor, format: FORMAT });
   }
 
   parsed(rec) {
@@ -435,7 +437,7 @@ export class Library {
       } else if (entry['.tag'] === 'folder') {
         const path = entry.path_display.slice(1);
         if (!path.split('/').some((p) => p.startsWith('.')) && !folders.includes(path)) folders.push(path);
-      } else if (key.endsWith('.md') && !key.includes('/.') && entry.size < 2e6) {
+      } else if (/\.(md|txt)$/.test(key) && !key.includes('/.') && entry.size < 2e6) {
         seen.add(key);
         const rec = this.byPath(key);
         if (rec && rec.rev === entry.rev) wanted.delete(key); else wanted.set(key, entry);
@@ -482,7 +484,7 @@ export class Library {
       // 両方で書き換わっていた。手元のほうを別のメモに分けて、どちらも残す
       rec.path = null;
       rec.rev = null;
-      rec.file = rec.file.replace(/\.md$/i, '') + '-手元の版.md';
+      rec.file = rec.file.replace(/\.(md|txt)$/i, '') + '-手元の版.md';
       await this.store.put(rec);
       rec = null;
     }
