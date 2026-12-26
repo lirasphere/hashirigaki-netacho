@@ -64,9 +64,8 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.3; strok
 .editor.dragging, .dragging-list { transition: none !important; }
 .bar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 6px) 8px 0; }
 .bar > div { display: flex; }
-.mode { padding: 3px; border-radius: 20px; background: var(--field); }
-.mode button { width: 68px; height: 36px; border-radius: 18px; color: var(--sub); }
-.mode button[aria-pressed=true] { background: var(--aqua); color: var(--ink); font-weight: 600; }
+.round.pencil { margin: 0 4px 0 2px; background: var(--pink); color: #fff; transition: background-color .18s; }
+.round.pencil[aria-pressed=true] { background: var(--aqua); color: var(--ink); }
 .page { flex: 1; min-height: 0; width: 100%; max-width: 720px; margin: 0 auto; padding: 12px 24px 0; display: flex; flex-direction: column; }
 .page input.title { width: 100%; flex: none; padding: 0; border: 0; outline: 0; background: none; font-size: 22px; font-weight: 600; line-height: 1.5; }
 .page textarea { flex: 1; width: 100%; margin-top: 12px; padding: 0 0 24px; border: 0; outline: 0; resize: none; background: none; font-size: 17px; line-height: 1.9; caret-color: var(--aqua-deep); }
